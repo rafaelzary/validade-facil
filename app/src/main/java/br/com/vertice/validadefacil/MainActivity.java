@@ -16,7 +16,15 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 import android.webkit.WebSettings;
-import org.json.JSONArray;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanner;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning;
+import com.google.mlkit.vision.barcode.common.Barcode;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import org.json.JSONObject;
 
 public class MainActivity extends Activity {
@@ -79,6 +87,74 @@ public class MainActivity extends Activity {
                 }
                 NotificationScheduler.rescheduleSaved(MainActivity.this);
             });
+        }
+
+        @JavascriptInterface public void scanBarcode() {
+            runOnUiThread(() -> {
+                try {
+                    GmsBarcodeScannerOptions options = new GmsBarcodeScannerOptions.Builder()
+                        .setBarcodeFormats(Barcode.FORMAT_EAN_13, Barcode.FORMAT_EAN_8,
+                            Barcode.FORMAT_UPC_A, Barcode.FORMAT_UPC_E, Barcode.FORMAT_CODE_128)
+                        .enableAutoZoom()
+                        .build();
+                    GmsBarcodeScanner scanner = GmsBarcodeScanning.getClient(MainActivity.this, options);
+                    scanner.startScan()
+                        .addOnSuccessListener(barcode -> {
+                            String value = barcode.getRawValue();
+                            if (value != null) webView.evaluateJavascript(
+                                "window.onBarcodeScanned(" + JSONObject.quote(value) + ")", null);
+                        })
+                        .addOnCanceledListener(() -> webView.evaluateJavascript("window.onBarcodeScanCanceled()", null))
+                        .addOnFailureListener(error -> webView.evaluateJavascript(
+                            "window.onBarcodeScanError(" + JSONObject.quote("Não foi possível abrir o leitor. Verifique o Google Play Services e tente novamente.") + ")", null));
+                } catch (Exception e) {
+                    webView.evaluateJavascript("window.onBarcodeScanError(" +
+                        JSONObject.quote("Leitor indisponível neste aparelho. Verifique o Google Play Services.") + ")", null);
+                }
+            });
+        }
+
+        @JavascriptInterface public void lookupProduct(String barcode) {
+            new Thread(() -> {
+                JSONObject result = new JSONObject();
+                HttpURLConnection connection = null;
+                try {
+                    String safeCode = barcode == null ? "" : barcode.replaceAll("[^0-9]", "");
+                    if (safeCode.isEmpty() || safeCode.length() > 20) throw new Exception("Código inválido");
+                    URL url = new URL("https://world.openfoodfacts.org/api/v2/product/" + safeCode + ".json");
+                    connection = (HttpURLConnection) url.openConnection();
+                    connection.setRequestMethod("GET");
+                    connection.setConnectTimeout(10000);
+                    connection.setReadTimeout(10000);
+                    connection.setRequestProperty("User-Agent", "ValidadeFacil/2.2 (Android)");
+                    int status = connection.getResponseCode();
+                    if (status != 200) throw new Exception("Produto não encontrado");
+                    BufferedReader reader = new BufferedReader(new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8));
+                    StringBuilder body = new StringBuilder();
+                    String line;
+                    while ((line = reader.readLine()) != null) body.append(line);
+                    reader.close();
+                    JSONObject response = new JSONObject(body.toString());
+                    JSONObject product = response.optJSONObject("product");
+                    if (response.optInt("status") != 1 || product == null) throw new Exception("Produto não encontrado na base");
+                    result.put("found", true);
+                    result.put("barcode", safeCode);
+                    result.put("name", product.optString("product_name", ""));
+                    result.put("brand", product.optString("brands", ""));
+                    result.put("quantity", product.optString("quantity", ""));
+                    result.put("categories", product.optString("categories", ""));
+                    String image = product.optString("image_front_small_url", "");
+                    if (image.isEmpty()) image = product.optString("image_front_url", "");
+                    if (image.isEmpty()) image = product.optString("image_url", "");
+                    if (image.startsWith("https://")) result.put("imageUrl", image);
+                } catch (Exception e) {
+                    try { result.put("found", false); result.put("barcode", barcode == null ? "" : barcode); result.put("message", "Código lido, mas o produto não foi localizado na base online."); }
+                    catch (Exception ignored) { }
+                } finally {
+                    if (connection != null) connection.disconnect();
+                }
+                runOnUiThread(() -> webView.evaluateJavascript("window.onProductLookup(" + result.toString() + ")", null));
+            }).start();
         }
     }
 }
