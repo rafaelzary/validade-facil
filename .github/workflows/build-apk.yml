@@ -1,11 +1,9 @@
-
-name: Gerar APK Validade Facil
+name: Gerar APK Validade Fácil
 
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: [ main, master ]
 
 permissions:
   contents: read
@@ -14,31 +12,27 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Baixar codigo
+      - name: Baixar código
         uses: actions/checkout@v4
-
       - name: Configurar Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-
       - name: Configurar Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-
       - name: Configurar Android SDK
-        uses: android-actions/setup-android@v4
-
-      - name: Instalar SDK
+        uses: android-actions/setup-android@v3
+      - name: Instalar SDK Android 35
         run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
-
-      - name: Compilar aplicativo
+      - name: Compilar APK debug
         run: gradle --no-daemon assembleDebug
-
-      - name: Salvar APK
+      - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
-          name: validade-facil-apk
+          name: validade-facil-apk-debug
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
