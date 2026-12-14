@@ -12,6 +12,7 @@ import android.os.Bundle;
 import android.provider.Settings;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
+import android.webkit.ValueCallback;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
@@ -33,6 +34,8 @@ public class MainActivity extends Activity {
     private WebView webView;
     private static final int REQ_NOTIFICATIONS = 501;
     private static final int REQ_SAVE_BACKUP = 502;
+    private static final int REQ_OPEN_BACKUP = 503;
+    private ValueCallback<Uri[]> backupFileCallback;
     private String pendingBackupJson;
 
     @Override public void onCreate(Bundle state) {
@@ -48,7 +51,26 @@ public class MainActivity extends Activity {
         settings.setAllowFileAccess(true);
         settings.setAllowContentAccess(true);
         webView.addJavascriptInterface(new AndroidBridge(this), "AndroidBridge");
-        webView.setWebChromeClient(new WebChromeClient());
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> filePathCallback,
+                    FileChooserParams fileChooserParams) {
+                if (backupFileCallback != null) backupFileCallback.onReceiveValue(null);
+                backupFileCallback = filePathCallback;
+                try {
+                    Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    intent.addCategory(Intent.CATEGORY_OPENABLE);
+                    intent.setType("application/json");
+                    intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/json", "text/json", "application/octet-stream"});
+                    startActivityForResult(intent, REQ_OPEN_BACKUP);
+                    return true;
+                } catch (Exception e) {
+                    backupFileCallback = null;
+                    filePathCallback.onReceiveValue(null);
+                    Toast.makeText(MainActivity.this, "Não foi possível abrir os arquivos para restaurar o backup.", Toast.LENGTH_LONG).show();
+                    return false;
+                }
+            }
+        });
         webView.setWebViewClient(new WebViewClient());
         setContentView(webView);
         webView.loadUrl("file:///android_asset/index.html");
@@ -62,6 +84,15 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_OPEN_BACKUP) {
+            if (backupFileCallback != null) {
+                Uri[] results = resultCode == RESULT_OK && data != null && data.getData() != null
+                    ? new Uri[]{data.getData()} : null;
+                backupFileCallback.onReceiveValue(results);
+                backupFileCallback = null;
+            }
+            return;
+        }
         if (requestCode == REQ_SAVE_BACKUP) {
             if (resultCode == RESULT_OK && data != null && data.getData() != null && pendingBackupJson != null) {
                 Uri uri = data.getData();
