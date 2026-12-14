@@ -23,6 +23,8 @@ import com.google.mlkit.vision.barcode.common.Barcode;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.io.BufferedReader;
+import java.io.OutputStream;
+import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import org.json.JSONObject;
@@ -30,6 +32,8 @@ import org.json.JSONObject;
 public class MainActivity extends Activity {
     private WebView webView;
     private static final int REQ_NOTIFICATIONS = 501;
+    private static final int REQ_SAVE_BACKUP = 502;
+    private String pendingBackupJson;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -56,6 +60,25 @@ public class MainActivity extends Activity {
         NotificationScheduler.rescheduleSaved(this);
     }
 
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_SAVE_BACKUP) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null && pendingBackupJson != null) {
+                Uri uri = data.getData();
+                try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+                    if (out == null) throw new IOException("Não foi possível abrir o destino.");
+                    out.write(pendingBackupJson.getBytes(StandardCharsets.UTF_8));
+                    Toast.makeText(this, "Backup salvo com sucesso!", Toast.LENGTH_LONG).show();
+                } catch (Exception e) {
+                    Toast.makeText(this, "Não foi possível salvar o backup. Tente outro local.", Toast.LENGTH_LONG).show();
+                }
+            } else {
+                Toast.makeText(this, "Exportação cancelada.", Toast.LENGTH_SHORT).show();
+            }
+            pendingBackupJson = null;
+        }
+    }
+
     @Override public void onBackPressed() {
         if (webView != null && webView.canGoBack()) webView.goBack(); else super.onBackPressed();
     }
@@ -63,6 +86,23 @@ public class MainActivity extends Activity {
     public class AndroidBridge {
         private final Context context;
         AndroidBridge(Context c) { context = c.getApplicationContext(); }
+
+        @JavascriptInterface public void exportBackup(String json) {
+            runOnUiThread(() -> {
+                try {
+                    pendingBackupJson = json == null ? "" : json;
+                    Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                    intent.addCategory(Intent.CATEGORY_OPENABLE);
+                    intent.setType("application/json");
+                    intent.putExtra(Intent.EXTRA_TITLE, "validade-facil-backup-" +
+                        new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(new java.util.Date()) + ".json");
+                    startActivityForResult(intent, REQ_SAVE_BACKUP);
+                } catch (Exception e) {
+                    pendingBackupJson = null;
+                    Toast.makeText(MainActivity.this, "Não foi possível abrir a tela para salvar o backup.", Toast.LENGTH_LONG).show();
+                }
+            });
+        }
 
         @JavascriptInterface public void scheduleAlerts(String json) {
             getSharedPreferences(NotificationScheduler.PREFS, MODE_PRIVATE).edit().putString(NotificationScheduler.DATA_KEY, json).apply();
