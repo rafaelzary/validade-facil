@@ -1,4 +1,4 @@
-VALIDADE FÁCIL - ANDROID NATIVO - VERSÃO 2.0
+VALIDADE FÁCIL - ANDROID NATIVO - VERSÃO 2.1
 
 O QUE ESTA VERSÃO IMPLEMENTA
 - Aplicativo Android nativo (projeto Android Studio) com a interface web local embarcada.
@@ -6,7 +6,7 @@ O QUE ESTA VERSÃO IMPLEMENTA
 - Agendamento de notificações locais pelo AlarmManager: 15, 7, 3 e 1 dia antes, no dia do vencimento e no dia seguinte.
 - Reprogramação dos alarmes ao cadastrar, editar, finalizar, excluir ou restaurar alimentos.
 - Reprogramação após reinicialização do aparelho e atualização do aplicativo.
-- Canal de notificações Android.
+- Leitor de código de barras integrado ao Google Code Scanner (EAN-13, EAN-8, UPC-A, UPC-E e Code 128).\n- Consulta opcional de nome/marca do produto na base Open Food Facts quando houver internet.\n- Código de barras salvo junto ao cadastro; se o produto não for encontrado, o cadastro manual continua disponível.\n- Canal de notificações Android.
 - Solicitação de permissão POST_NOTIFICATIONS no Android 13+ e acesso a alarmes exatos no Android 12+.
 
 COMO GERAR O APK
@@ -27,7 +27,7 @@ PRIMEIRA UTILIZAÇÃO
 - Não force a parada do aplicativo nas configurações do Android: isso pode impedir alarmes até que o app seja aberto novamente.
 
 OBSERVAÇÕES IMPORTANTES
-- Os alertas são locais; não exigem internet.
+- Os alertas são locais; não exigem internet. A leitura de código de barras usa o Google Code Scanner e pode exigir Google Play Services; a primeira disponibilização do módulo pode exigir internet. A busca de nome/marca consulta Open Food Facts e exige internet.
 - O Android pode aplicar restrições de bateria específicas do fabricante. Em alguns aparelhos, pode ser necessário permitir atividade em segundo plano ou remover otimização de bateria para maior confiabilidade.
 - Alarmes exatos dependem da autorização especial em Android 12+; se não concedida, o app usa alarmes inexatos, que podem atrasar.
 - Esta entrega é o PROJETO-FONTE Android Studio, não um APK já compilado. A compilação exige Android SDK/Android Studio.
